@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+title: "An Elementary, Machine-Verified Proof of Quasi-Polynomial Natural-Density Decay for Almost-Bounded Collatz Orbits"
+message: "If you reference this Lean 4 formalization or companion paper, please cite it using the metadata below."
+type: software
+authors:
+  - given-names: Bura
+    family-names: Chuhadar
+    email: burachuhadar@gmail.com
+repository-code: "https://github.com/BuraChuhadar/collatz-natural-density"
+url: "https://github.com/BuraChuhadar/collatz-natural-density"
+license: Apache-2.0
+version: "1.0.0"
+date-released: "2026-12-04"
+keywords:
+  - Collatz conjecture
+  - natural density
+  - Lean 4
+  - formal verification
+  - theorem proving
+  - number theory
+abstract: >-
+  Self-contained, zero-Mathlib Lean 4.36.0 formalization proving unconditional
+  asymptotic natural density 1 for almost-bounded Collatz orbits (Tao 2022,
+  Remark 1.16), uniform quasi-polynomial exp(-c (ln bitLen B)^2) and all-A
+  super-polynomial natural-density decay, and a universal logarithmic-to-natural
+  density Tauberian transfer theorem for Collatz-invariant predicates. Verified
+  end-to-end with zero sorry, zero custom axioms, zero native_decide, and full
+  C++ kernel replay via Lean.Kernel.Environment.replay.
