@@ -1,6 +1,7 @@
 # Unconditional Natural-Density Almost-Bounded Collatz Orbits in Lean 4
 
 [![Lean 4 Clean-Room Verification](https://github.com/BuraChuhadar/collatz-natural-density/actions/workflows/ci.yml/badge.svg)](https://github.com/BuraChuhadar/collatz-natural-density/actions/workflows/ci.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24836748.svg)](https://doi.org/10.5281/zenodo.24836748)
 
 **Author:** Bura Chuhadar (`burachuhadar@gmail.com`)
 
