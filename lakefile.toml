@@ -1,0 +1,6 @@
+name = "CollatzMoonshot"
+version = "0.1.0"
+defaultTargets = ["CollatzMoonshot"]
+
+[[lean_lib]]
+name = "CollatzMoonshot"

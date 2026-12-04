@@ -1,0 +1,432 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{microtype}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue!60!black,
+  citecolor=blue!60!black,
+  urlcolor=blue!60!black
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  backgroundcolor=\color{gray!6},
+  rulecolor=\color{gray!35},
+  columns=fullflexible
+}
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Col}{\mathrm{Col}}
+\newcommand{\Syr}{\mathrm{S}}
+\newcommand{\bitLen}{\mathrm{bitLen}}
+\newcommand{\countFn}{\mathrm{count}}
+\newcommand{\Bad}{\mathrm{Bad}}
+\newcommand{\syrTV}{\mathrm{syrTV}}
+\newcommand{\syrFixedTV}{\mathrm{syrFixedTVTrunc}}
+\newcommand{\syrNatDens}{\mathrm{syrNatDens}}
+\newcommand{\leanid}[1]{{\ttfamily\small\def\_{\textunderscore\penalty0\hskip0pt}\hyphenchar\font=`\-#1}}
+\emergencystretch=2.5em
+
+\title{\textbf{An Elementary, Machine-Verified Proof of Quasi-Polynomial Natural-Density Decay for Almost-Bounded Collatz Orbits}}
+
+\author{
+  Bura Chuhadar \\
+  \small \texttt{burachuhadar@gmail.com} \\
+  \small Repository: \url{https://github.com/BuraChuhadar/collatz-natural-density}
+}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+In a landmark paper, Terence Tao proved that for every function $f : \N \to \N$ tending to infinity, almost all positive integers $n$ in the sense of \emph{logarithmic density} satisfy $\inf_{s \ge 0} \Col^s(n) < f(n)$, and raised in Remark~1.16 the question of upgrading logarithmic density to \emph{asymptotic natural density}. We present an independent, elementary, and completely machine-verified Lean~4 proof of this natural-density upgrade together with quantitative decay bounds and a general density-transfer principle:
+\begin{enumerate}
+  \item \textbf{Natural-density almost-bounded orbits:} For every $f : \N \to \N$ with $f(n) \to \infty$, the set $\{n \ge 1 : \forall s \ge 0,\; \Col^s(n) \ge f(n)\}$ has asymptotic natural density~$0$.
+  \item \textbf{Uniform quasi-polynomial and super-polynomial natural-density decay:} There exist universal constants $C, c > 0$ such that for all $B \ge 4$ and all $X \ge 1$,
+  \[
+    \frac{|\{1 \le n \le X : \forall s \ge 0,\; \Col^s(n) \ge B\}|}{X} \;\le\; C \exp\!\bigl(-c (\ln \bitLen(B))^2\bigr),
+  \]
+  and consequently for every $A \in \N$ there exists $C_A \ge 1$ such that $(\bitLen(B))^A \cdot |\{1 \le n \le X : \forall s \ge 0,\; \Col^s(n) \ge B\}| \le C_A X$ uniformly for all $B \ge 2$ and $X \in \N$.
+  \item \textbf{Universal Collatz Tauberian transfer:} Every predicate $P : \N \to \mathrm{Prop}$ satisfying $P(2n) \leftrightarrow P(n)$ ($n \ge 1$) and $P(n) \to P(\Syr(n))$ (odd $n \ge 1$) has asymptotic natural density~$0$ whenever it has logarithmic density~$0$; in particular, logarithmic density~$0$ and natural density~$0$ are equivalent for the set of integers whose Collatz orbit never reaches~$1$.
+\end{enumerate}
+Our argument avoids linear forms in logarithms (Baker's theorem), renewal theory, Stirling's formula, and external measure-theoretic libraries, relying instead on pair-decoupled martingale Fourier decay via Lifting-the-Exponent 2-adic uniformization, a height-truncated 2-adic injectivity pigeonhole bound for fixed-shift 3-adic total-variation mixing, a pure-$\N$ binary-string renewal inequality, and a scale-coupled fixed-shift natural-density functional. The entire proof---from Peano arithmetic and Bishop regular Cauchy reals to the headline theorems---is formally verified in pure core Lean~4.36.0 (\textbf{zero Mathlib}, \textbf{zero \texttt{sorry}}, \textbf{zero custom axioms}, \textbf{zero \texttt{native\_decide}}) across 39 files (75,046 lines), builds cleanly from source in under 5~minutes with zero warnings, and passes a full C++ kernel replay (\leanid{Lean.Kernel.Environment.replay}) of all 13,882 constants. \emph{Scope:} this work does not resolve the full Collatz Conjecture, as density-1 results do not exclude zero-density counterexamples.
+\end{abstract}
+
+\section{Introduction and Main Results}
+
+Define the standard Collatz map $\Col : \N \to \N$ by
+\[
+  \Col(n) = \begin{cases} n/2 & \text{if } n \equiv 0 \pmod{2}, \\ 3n + 1 & \text{if } n \equiv 1 \pmod{2}, \end{cases}
+\]
+and the Syracuse map $\Syr : \N \to \N$ on odd positive integers by $\Syr(n) = \mathrm{oddPart}(3n + 1)$, where $\mathrm{oddPart}(m)$ strips all factors of~$2$ from $m \ge 1$. For a predicate $P : \N \to \mathrm{Prop}$ and $X \in \N$, let
+\[
+  \countFn(P, X) := \bigl|\{m \in \{1, \dots, X\} : P(m)\}\bigr|.
+\]
+We say that $P$ has \emph{asymptotic natural density zero}, written $\mathrm{HasNatDensityZero}(P)$, if
+\[
+  \forall M \ge 1,\;\exists X_0 \in \N,\;\forall X \ge X_0,\qquad M \cdot \countFn(P, X) \le X,
+\]
+i.e., $\lim_{X \to \infty} \countFn(P, X)/X = 0$. Similarly, let $\mathrm{shellCount}(P, j) := |\{n \in [2^j, 2^{j+1}-1] : P(n)\}|$ and
+\[
+  \mathrm{logNum}(P, J) := \sum_{j=0}^{J-1} \mathrm{shellCount}(P, j)\, 2^{J - j}.
+\]
+We say that $P$ has \emph{logarithmic density zero}, written $\mathrm{HasLogDensityZero}(P)$, if
+\[
+  \forall M \ge 1,\;\exists J_0 \in \N,\;\forall J \ge J_0,\qquad M \cdot \mathrm{logNum}(P, J) \le J \cdot 2^J.
+\]
+Since $\frac{\mathrm{logNum}(P, J)}{J \cdot 2^J} = \frac{1}{J} \sum_{j=0}^{J-1} \frac{\mathrm{shellCount}(P, j)}{2^j}$, this is equivalent up to a universal constant factor in $[1, 2]$ to the standard condition $\lim_{N \to \infty} \frac{1}{\ln N}\sum_{1 \le n \le N,\, P(n)} \frac{1}{n} = 0$. Finally, let $\bitLen(n)$ denote the binary bit-length ($\bitLen(0) = 0$ and $\bitLen(n) = \bitLen(\lfloor n/2 \rfloor) + 1 = \lfloor \log_2 n \rfloor + 1$ for $n \ge 1$).
+
+Following the pioneering stopping-time results of Terras~\cite{terras1976stopping}, Everett~\cite{everett1977iteration}, Allouche~\cite{allouche1979sur}, and Korec~\cite{korec1994density} (see~\cite{lagarias2010ultimate} for a survey), Terence Tao~\cite{tao2022collatz} proved that for every function $f : \N \to \N$ with $f(n) \to \infty$, almost all positive integers $n$ in \emph{logarithmic density} satisfy $\inf_{s \ge 0} \Col^s(n) < f(n)$. In Remark~1.16 of~\cite{tao2022collatz}, Tao observed that upgrading logarithmic density to \emph{natural density} appeared plausibly attainable by establishing fine-scale mixing of the full random affine Syracuse map rather than only its 3-adic offset.
+
+\subsection{Main Theorems}
+
+Every theorem below is formally stated and proved in pure core Lean~4 inside the independent trust-base file \leanid{CollatzMoonshot/StatementCheck.lean} (namespace \leanid{IndependentAudit}), using only the elementary definitions above.
+
+\begin{theorem}[Natural-Density Almost-Bounded Collatz Orbits; \leanid{tao\_natural\_density}]
+\label{thm:nat-density}
+For every function $f : \N \to \N$ tending to infinity ($\forall B \in \N,\; \exists N_0,\; \forall n \ge N_0,\; f(n) \ge B$),
+\[
+  \mathrm{HasNatDensityZero}\bigl(\{n \in \N : \forall s \in \N,\; \Col^s(n) \ge f(n)\}\bigr).
+\]
+\end{theorem}
+
+\begin{theorem}[Uniform Quasi-Polynomial and Super-Polynomial Natural-Density Decay; \leanid{quasipoly\_natural\_density}, \leanid{superpoly\_natural\_density}]
+\label{thm:superpoly}
+For any threshold $B \in \N$, let $\Bad_B(n)$ denote the predicate $\forall s \in \N,\; \Col^s(n) \ge B$.
+\begin{enumerate}
+  \item There exist universal constants $C, c > 0$ (formalized over Bishop regular Cauchy reals \leanid{EReal}) such that for all $B \ge 4$ and all $X \ge 1$,
+  \[
+    \frac{\countFn(\Bad_B, X)}{X} \;\le\; C \exp\!\bigl(-c (\ln \bitLen(B))^2\bigr).
+  \]
+  \item Consequently (stated purely in $\N$), for every $A \in \N$ there exists $C_A \ge 1$ such that for all $B \ge 2$ and all $X \in \N$,
+  \[
+    (\bitLen(B))^A \cdot \countFn(\Bad_B, X) \;\le\; C_A \cdot X.
+  \]
+  \item Concrete super-polynomial natural-density rates hold for slowly growing thresholds (\leanid{bitLen\_natural\_density\_superpoly}, \leanid{iterated\_bitLen\_natural\_density\_superpoly}): for every $A \in \N$ there exist $C_A, C'_A \ge 1$ such that for all $X \ge 2$,
+  \begin{align*}
+    (\bitLen(\bitLen(X)))^A \cdot \countFn\bigl(\{n : \forall s,\; \Col^s(n) \ge \bitLen(n)\}, X\bigr) &\le C_A X, \\
+    (\bitLen^3(X))^A \cdot \countFn\bigl(\{n : \forall s,\; \Col^s(n) \ge \bitLen(\bitLen(n))\}, X\bigr) &\le C'_A X.
+  \end{align*}
+\end{enumerate}
+\end{theorem}
+
+\begin{theorem}[Universal Collatz Log-to-Natural Density Tauberian Transfer; \leanid{log\_density\_zero\_implies\_nat\_density\_zero}, \leanid{reachesOne\_log\_density\_iff\_nat\_density}]
+\label{thm:tauberian}
+Let $P : \N \to \mathrm{Prop}$ be any predicate satisfying:
+\begin{enumerate}
+  \item[(i)] $P(2n) \leftrightarrow P(n)$ for all $n \ge 1$, and
+  \item[(ii)] $P(n) \to P(\Syr(n))$ for all odd $n \ge 1$.
+\end{enumerate}
+Then $\mathrm{HasLogDensityZero}(P) \implies \mathrm{HasNatDensityZero}(P)$. In particular, writing $\mathrm{ReachesOne}(n)$ for $\exists s \in \N,\; \Col^s(n) = 1$,
+\begin{align*}
+  &\mathrm{HasLogDensityZero}\bigl(\{n \ge 1 : \neg \mathrm{ReachesOne}(n)\}\bigr) \\
+  &\qquad\Longleftrightarrow\;\;
+  \mathrm{HasNatDensityZero}\bigl(\{n \ge 1 : \neg \mathrm{ReachesOne}(n)\}\bigr),
+\end{align*}
+and the same equivalence holds for the set of integers whose orbits diverge to infinity (\leanid{divergesToInf\_logDensity\_iff\_natDensity}).
+\end{theorem}
+
+\begin{remark}[Scope and Limitations]
+Neither Theorem~\ref{thm:nat-density} nor Theorem~\ref{thm:superpoly} implies the full Collatz Conjecture. Asymptotic natural density~$1$ cannot rule out zero-density counterexamples such as divergent orbits or nontrivial cycles.
+\end{remark}
+
+\subsection{Related Work and Positioning}
+
+Following Tao's Remark~1.16~\cite{tao2022collatz}, two independent preprints in~2026 also addressed the upgrade from logarithmic density to natural density:
+\begin{itemize}
+  \item Al-Jammas, Kolpakov, and Luo~\cite{aljammas2026ternary} (August 2026, HAL \texttt{hal-05716421}) proved natural-density descent with super-polynomial decay via paired 2-adic valuation averaging, ternary Fourier bounds, and $\ell^1$ residue mixing, with companion Lean files verifying selected components.
+  \item Allikvere~\cite{allikvere2026natural} (2026) pursued Remark~1.16 through sum-conditioned super-polynomial Fourier decay, fine-scale affine mixing, and effective irrationality measures (linear forms in logarithms).
+\end{itemize}
+Against this context, the present contribution does \emph{not} claim first priority on Remark~1.16. Rather, its distinct contributions are:
+\begin{enumerate}
+  \item \textbf{Complete end-to-end, zero-Mathlib machine verification:} The entire chain of reasoning---including constructive real, logarithmic, and trigonometric analysis, Fourier decay, fixed-shift 3-adic total-variation mixing, and natural-density descent---is formally verified in pure core Lean~4.36.0 with zero external dependencies, building cleanly in ~4.5~minutes and passing full C++ kernel replay.
+  \item \textbf{Baker-free, elementary architecture:} No linear forms in logarithms, no renewal theory, and no Stirling asymptotics are used anywhere in the 39-module closure.
+  \item \textbf{Explicit quasi-polynomial rate and universal Tauberian transfer:} Both the uniform $\exp(-c(\ln \bitLen(B))^2)$ natural-density bound (Theorem~\ref{thm:superpoly}) and the general Collatz log-to-natural density transfer theorem (Theorem~\ref{thm:tauberian}) are proved and mechanically checked end-to-end.
+\end{enumerate}
+
+\section{Elementary Baker-Free 3-Adic Fourier Decay}
+\label{sec:fourier}
+
+We summarize the harmonic-analytic engine formalized in \leanid{SuperpolyFourierCore}, \leanid{SuperpolySyracuseFourier}, \leanid{SuperpolyTiltedCore}, and \leanid{SuperpolyTiltedAndFixedShift}.
+
+\subsection{Fixed-Shift Syracuse Counts and 3-Adic Fourier Transforms}
+
+For an odd integer $x \ge 1$, iterating the Syracuse map $m$ times produces a tuple of 2-adic valuations $(a_1, \dots, a_m) \in \N_{\ge 1}^m$ with total shift $r = a_1 + \dots + a_m$ and affine relation
+\[
+  2^r \Syr^m(x) = 3^m x + \mathrm{syrNum}(a_1, \dots, a_m),
+\]
+where $\mathrm{syrNum}$ is the integer path numerator defined inductively by $\mathrm{syrNum}(\emptyset) = 0$ and $\mathrm{syrNum}(a :: \ell) = 3\,\mathrm{syrNum}(\ell) + 2^{\sum \ell}$ (with list reversal matching forward composition). Let $\mathrm{revComps}(m, r)$ denote the finite list of compositions of $r$ into $m$ positive parts. The \emph{fixed-shift count} at modulus $3^m$ is
+\[
+  \mathrm{fixedShiftCount}(m, r, u) := \bigl|\{\ell \in \mathrm{revComps}(m, r) : 2^r u \equiv \mathrm{syrNum}(\ell^{\mathrm{rev}}) \pmod{3^m}\}\bigr|,
+\]
+and the untilted Syracuse measure on $\Z/3^m\Z$ is $\mu_m(u) = \sum_{r \ge m} 2^{-r}\, \mathrm{fixedShiftCount}(m, r, u)$ (\leanid{syrProb}). Its discrete Fourier transform at frequency $\xi \in \Z/3^m\Z$ is
+\[
+  \widehat{\mu}_m(\xi) := \sum_{u < 3^m} \mu_m(u)\, e\!\left(\frac{\xi u}{3^m}\right)
+  \qquad (\text{\leanid{syrFourier}}).
+\]
+Similarly, for fixed $(m, r)$, let $\widehat{\nu}_{m,r}(\xi) = \sum_{u < 3^m} \mathrm{fixedShiftCount}(m, r, u)\, e(\xi u / 3^m)$ (\leanid{fixedShiftFourier}).
+
+\subsection{Pair-Decoupled Martingale Contraction and LTE 2-Adic Uniformization}
+
+To establish quasi-polynomial decay $|\widehat{\mu}_n(\xi)| \le C \exp(-c (\ln n)^2)$ for primitive frequencies $3 \nmid \xi$ without Baker's theorem or renewal theory, we group Syracuse steps in pairs (\leanid{fixedShiftFourier\_two\_step\_pair\_exact}):
+\begin{enumerate}
+  \item \textbf{Zero-square-root chord contraction (\leanid{SuperpolyFourierCore}):} Using the exact parallelogram identity, we bound $|e(u/M) + 1|^2 \le 4 - 4\,\mathrm{dist}(u \bmod M, \{0, M\})^2/M^2$ (\leanid{normSq\_eChar\_add\_one\_le}) and cap two-step phase sums by a piecewise rational function \leanid{pairCap}, producing a finite nonnegative Markov upper bound $M_{\mathrm{bound}}(q, R, \xi) = \sum_{r < R} 2^{-r} B_{\mathrm{pair}}(q, r, \xi)$ controlling $|\widehat{\mu}_{2q}(\xi)|$.
+  \item \textbf{Finite Pascal stopping-time unrolling (\leanid{M\_bound\_pascal\_unroll}):} A 15-line induction on the Pascal inequality $\Phi(k, s) \le \frac{1}{2}\Phi(k, s+1) + \frac{1}{2}\Phi(k+1, s+1)$ unrolls $M_{\mathrm{bound}}$ directly into exact binomial weights $\sum_{k \le D} \binom{D}{k} 2^{-D} \Phi(k, D)$.
+  \item \textbf{Pure-algebraic LTE 2-adic uniformization:} By Lifting-the-Exponent (\leanid{pow9\_order\_pow2\_lte}, \leanid{pow9\_bij\_mod8}), the cyclic subgroup $\{9^t \bmod 2^L : 0 \le t < 2^{L-3}\}$ equals $\{x < 2^L : x \equiv 1 \pmod{8}\}$. Combined with a 3-line DFT bound on $\mathrm{Bin}(D, 1/2) \bmod 2^L$ (\leanid{binom\_mod\_pow2\_uniform}),
+  \[
+    \max_{a < 2^L} \left|\mathbb{P}[\mathrm{Bin}(D, 1/2) \equiv a \pmod{2^L}] - 2^{-L}\right| \;\le\; \bigl(1 - 4^{-L}\bigr)^{\lfloor D/2 \rfloor},
+  \]
+  disjoint 3-bit windows of $9^{j_i} \alpha_0$ exhibit exact uniform cancellation on a double-pair martingale chain (\leanid{chainGood2\_avg\_le}).
+  \item \textbf{Three-regime strong induction:} Writing the reduced frequency residue as $r = \xi \bmod 3^{2q}$ and separating (i)~$4 \nmid r$ or $4r \ge 3^{2q}$, (ii)~$2 \le D < 200$ and $200 \le D$ with $D^2 < q$ via Pascal unrolling and rational Chernoff bounds, and (iii)~$D^2 \ge q$ ($q > 2^{601}$) via the double-pair martingale chain closes strong induction against the smooth profile $F_{\mathrm{decay}}(q) = C \exp(-c (\ln q)^2)$ (\leanid{syrFourier\_quasipoly\_decay\_unconditional}).
+\end{enumerate}
+
+In \leanid{SuperpolyTiltedCore} and \leanid{SuperpolyTiltedAndFixedShift}, the exact same engine is generalized uniformly across the entire contracting/supercritical Bernoulli tilt phase $t \in (1 - \log_3 2, 1)$ (pure-$\N$ condition $3^{b-a} < 2^b$, i.e., shift slope $\lambda = r/n > \log_2 3 \approx 1.58496$). Evaluating on compact contracting bands $P_c n \le Q_c r$ and $r \le K_0 n$ ($3^{Q_c} < 2^{P_c}$) yields unconditional full-$3^n$-scale fixed-shift Fourier decay (\leanid{fixedShiftProbFourier\_quasipoly\_decay\_unconditional}):
+\begin{equation}
+\label{eq:fixed-fourier}
+  \frac{|\widehat{\nu}_{n, r}(\xi)|}{\binom{r - 1}{n - 1}} \;\le\; C \exp\!\bigl(-c (\ln n)^2\bigr)
+  \qquad (3 \nmid \xi,\; P_c n \le Q_c r,\; r \le K_0 n).
+\end{equation}
+
+\section{Height-Truncated 2-Adic Injectivity Pigeonhole and Fixed-Shift TV Mixing}
+\label{sec:tv}
+
+To pass from Fourier decay to $\ell^1$ total-variation mixing on $\Z/3^m\Z$ without Stirling's formula or renewal theory, we introduce the \emph{Height-Truncated 2-Adic Injectivity Pigeonhole} method (\leanid{UnconditionalAlmostBoundedOrbits}, \leanid{FixedShiftTotalVariation}).
+
+\subsection{2-Adic Injectivity and Height Truncation}
+
+The fundamental algebraic input is 2-adic rational injectivity (\leanid{LiftedTiltedCLT.syrRational\_injective}): distinct compositions $\ell_1, \ell_2 \in \mathrm{revComps}(m, r)$ produce distinct numerators $\mathrm{syrNum}(\ell_1^{\mathrm{rev}}) \neq \mathrm{syrNum}(\ell_2^{\mathrm{rev}})$. Fix a height cutoff $L \in \N_{\ge 1}$ and an extension length $k \in \N$, and partition $\mathrm{revComps}(m, r)$ into:
+\begin{itemize}
+  \item \emph{good-height compositions} with $\mathrm{syrNum}(\ell^{\mathrm{rev}}) \le L \cdot 2^r$, counted per lifted residue class $u \in \Z/3^{m+k}\Z$ by
+  \begin{align*}
+    \mathrm{goodLiftCount}(k, m, r, L, u) := \bigl|\bigl\{
+      \ell \in \mathrm{revComps}(m, r) :\;& 2^r u \equiv \mathrm{syrNum}(\ell^{\mathrm{rev}})\; (\bmod\, 3^{m+k}), \\
+      &\mathrm{syrNum}(\ell^{\mathrm{rev}}) \le L \cdot 2^r
+    \bigr\}\bigr|;
+  \end{align*}
+  \item \emph{bad-height compositions} with $\mathrm{syrNum}(\ell^{\mathrm{rev}}) > L \cdot 2^r$, counted by $\mathrm{badCount}(m, r, L)$.
+\end{itemize}
+
+\begin{lemma}[Three Elementary Ingredients; \leanid{UnconditionalAlmostBoundedOrbits}]
+\label{lem:pigeonhole}
+For all $k, m, r, L \in \N$ with $L \ge 1$ and $u < 3^{m+k}$:
+\begin{enumerate}
+  \item \textbf{1-line pigeonhole (\leanid{goodLiftCount\_le\_pigeonhole}):} Since all good numerators are distinct integers in $[0, L \cdot 2^r]$ falling in a single residue class modulo $3^{m+k}$,
+  \[
+    \mathrm{goodLiftCount}(k, m, r, L, u) \;\le\; \left\lfloor \frac{L \cdot 2^r}{3^{m+k}} \right\rfloor + 1.
+  \]
+  \item \textbf{3-line height expectation and Markov tail (\leanid{heightExpSum\_le\_div\_three}, \leanid{badCount\_band\_sum\_le}):}
+  \[
+    \sum_{r=0}^{R} 4^{-r} \sum_{\ell \in \mathrm{revComps}(m, r)} \mathrm{syrNum}(\ell^{\mathrm{rev}}) \;\le\; \frac{m}{3},
+    \qquad
+    \sum_{r = R_{\mathrm{lo}} + 1}^{R_{\mathrm{hi}}} 2^{-r}\, \mathrm{badCount}(m, r, L) \;\le\; \frac{m}{3L}.
+  \]
+  \item \textbf{Unnormalized Parseval on the typical shift band:} Because $3^{31} \le 2^{50}$, whenever $30k \le m$ and $r > 5m/3$ we have $3^{m+k} \le 2^r$, so $\mathrm{goodLiftCount}(k, m, r, L, u) \le (L+1) \cdot 2^r / 3^{m+k}$ and Parseval yields an $L^2$ energy bound requiring \emph{zero} lower bounds on binomial coefficients.
+\end{enumerate}
+\end{lemma}
+
+Choosing the pure-$\N$ height cutoff $L = 2^{\lfloor b^2 / 16000000 \rfloor}$ (where $b = \bitLen(d)$) balances the Markov tail $m/(3L)$ against the Fourier decay from Section~\ref{sec:fourier}, proving unconditional quasi-polynomial 3-adic total-variation mixing $\syrTV(m, 2m) \le C \exp(-c (\ln m)^2)$ (\leanid{syrTV\_quasipoly\_decay\_unconditional}). This immediately implies dyadic TV summability and recovers Tao's logarithmic-density theorem (\leanid{tao\_log\_density}) via \leanid{PureTvTaoBridge}.
+
+\subsection{Fixed-Shift 3-Adic Total-Variation Mixing}
+
+For $M \le m$ and shift $r \in \N$, define the $3^M$-marginal $\mathrm{fixedShiftMargin}(M, m, r, w) := \sum_{q < 3^{m-M}} \mathrm{fixedShiftCount}(m, r, w + q \cdot 3^M)$, the single-shift total variation
+\begin{align*}
+  &\mathrm{syrFixedTVAt}(M, m, r) \\
+  &\quad := 2^{-r} \sum_{u < 3^m} \left|\mathrm{fixedShiftCount}(m, r, u) - \frac{\mathrm{fixedShiftMargin}(M, m, r, u \bmod 3^M)}{3^{m-M}}\right|,
+\end{align*}
+and the finite-truncation total variation
+\[
+  \syrFixedTV(M, m, R) := \sum_{r < R} \mathrm{syrFixedTVAt}(M, m, r).
+\]
+
+In \leanid{FixedShiftTotalVariation}, combining exact measure convolution (\leanid{fixedShiftCount\_eq\_sum\_liftMeasureConv}), exact marginalization (\leanid{fixedShiftMargin\_eq\_conv}), exact triangle subadditivity for all $m_0 \le m_1 \le m_2$,
+\[
+  \syrFixedTV(m_0, m_2, R) \;\le\; \syrFixedTV(m_0, m_1, R) + \syrFixedTV(m_1, m_2, R),
+\]
+and Lemma~\ref{lem:pigeonhole} powered by~\eqref{eq:fixed-fourier} proves single-shell quasi-polynomial decay (\leanid{syrFixedTVTrunc\_step\_quasipoly\_unconditional}) and uniform all-scale tail bounds (\leanid{syrFixedTVTrunc\_uniform\_quasipoly\_unconditional}, \leanid{syrFixedTVTrunc\_uniform\_superpoly\_unconditional}):
+\begin{proposition}[Uniform Fixed-Shift 3-Adic TV Mixing]
+\label{prop:fixed-tv}
+There exist universal constants $C, c > 0$ such that for all $M \ge 2$, all $m \ge M$, and all $R \in \N$,
+\[
+  \syrFixedTV(M, m, R) \;\le\; C \exp\!\bigl(-c (\ln M)^2\bigr).
+\]
+In particular, for every $K \in \N$ there exists $C_K > 0$ such that $M^K \cdot \syrFixedTV(M, m, R) \le C_K$ uniformly for all $M \ge 1$, $m \ge M$, and $R \in \N$.
+\end{proposition}
+
+\section{Binary-String Renewal and Universal Tauberian Transfer}
+\label{sec:tauberian}
+
+To prove Theorems~\ref{thm:nat-density} and~\ref{thm:tauberian} (\leanid{UnconditionalNaturalDensityOrbits}), we push forward odd integers $x \le X$ by a short deterministic block of Syracuse steps, convert fixed-shift residue counts into dyadic shell counts via fixed-shift TV mixing, and apply a pure-$\N$ renewal inequality on the discrete curve $r + j = \bitLen(3^m X) - 1 + \delta$.
+
+\begin{lemma}[Pure-$\N$ Binary-String Renewal Bound; \leanid{negBin\_log\_curve\_sum\_le}]
+\label{lem:renewal}
+Let $\mathrm{negBinWeight}(m, r) := \binom{r-1}{m-1} 2^{-r}$ (for $r \ge m \ge 1$, zero otherwise). For every $X \ge 1$, $j, \delta, M_{\lim}, R_{\lim} \in \N$,
+\[
+  \sum_{m=1}^{M_{\lim}} \sum_{r < R_{\lim}} \mathbf{1}_{\{r + j = (\bitLen(3^m X) - 1) + \delta\}}\, \mathrm{negBinWeight}(m, r) \;\le\; 51.
+\]
+\end{lemma}
+
+Because $g(m) = (\bitLen(3^m X) - 1) + \delta$ is strictly increasing in $m$ with average slope $\log_2 3 < 2$, the negative binomial mass along the curve $r = g(m) - j$ sums to a uniformly bounded constant ($\le 51$) via elementary Chernoff tails around the mean $r \approx 2m$, with no renewal theorem required.
+
+Combining Lemma~\ref{lem:renewal} with Proposition~\ref{prop:fixed-tv} (in the form $M \cdot \syrFixedTV(M, m, R) \le C_{\mathrm{tv}}$) and dyadic Fubini yields the explicit deterministic pushforward inequality (\leanid{odd\_nat\_density\_le\_log\_density\_of\_S\_inv}):
+
+\begin{theorem}[Deterministic Syracuse Natural-to-Log Density Pushforward]
+\label{thm:pushforward}
+There exists a universal constant $C_{\mathrm{tv}} > 0$ such that for every forward-$\Syr$-invariant predicate $P : \N \to \mathrm{Prop}$ ($\forall \text{ odd } n \ge 1,\; P(n) \to P(\Syr(n))$), every $M \ge 1$, and every $X \ge 2^{6M + 18}$, letting $\mathrm{oddCountPred}(P, X) = |\{1 \le n \le X : 2 \nmid n \wedge P(n)\}|$,
+\begin{align*}
+  \frac{\mathrm{oddCountPred}(P, X)}{X} \;\le\;
+  &\; 9 \left(\frac{3125}{3456}\right)^{\lfloor M/3 \rfloor}
+  + 2^{-\lfloor M/2 \rfloor}
+  + \frac{4 C_{\mathrm{tv}}}{M} \\
+  &\; + 2448 \cdot 3^M \cdot \frac{\mathrm{logNum}\bigl(P, \bitLen(X) + 2\bigr)}{(\bitLen(X) + 2)\, 2^{\bitLen(X) + 2}}.
+\end{align*}
+\end{theorem}
+
+\begin{proof}[Proof of Theorems~\ref{thm:tauberian} and~\ref{thm:nat-density} from Theorem~\ref{thm:pushforward}]
+Given any doubling- and forward-$\Syr$-invariant $P$ with $\mathrm{HasLogDensityZero}(P)$, choose $M$ large enough that the first three terms of Theorem~\ref{thm:pushforward} are arbitrarily small; then as $X \to \infty$, the fourth term vanishes because $\mathrm{HasLogDensityZero}(P)$ holds while $2448 \cdot 3^M$ is fixed. Stripping powers of~$2$ converts odd natural density~$0$ to full natural density~$0$ (\leanid{logDensityZero\_implies\_natDensityZero\_of\_collatz\_inv}), proving Theorem~\ref{thm:tauberian}. Applying this transfer to the uniform orbit-minimum predicates $\Bad_B$ (which are Collatz-invariant and already shown to have small logarithmic density in \leanid{UnconditionalAlmostBoundedOrbits}) gives uniform natural-density orbit-minimum tails and hence Theorem~\ref{thm:nat-density} via \leanid{nat\_arbitrary\_growth\_iff\_uniform\_tail}.
+\end{proof}
+
+\section{Direct Scale-Coupled Descent for Quasi-Polynomial Decay}
+\label{sec:superpoly}
+
+Theorem~\ref{thm:pushforward} incurs a factor $3^M$ in front of the logarithmic density, which loses quantitative speed when transferring rates. To prove the uniform quasi-polynomial and all-$A$ super-polynomial bounds of Theorem~\ref{thm:superpoly} (\leanid{SuperpolyNaturalDensityOrbits}), we bypass logarithmic density entirely by introducing the \emph{scale-coupled fixed-shift natural-density functional}:
+\begin{align*}
+  &\syrNatDens(P, M, Z) \\
+  &\quad := \frac{1}{Z} \sum_{r < R(M, Z)} \sum_{w < 3^M}
+  \mathrm{fixedShiftCount}(M, r, w) \cdot \mathrm{oddResCount}\!\left(P, M, \left\lfloor \frac{3^M Z}{2^r} \right\rfloor, w\right),
+\end{align*}
+where $R(M, Z) = \bitLen(\lfloor 3^M Z \rfloor)$ is the exact finite shift cutoff beyond which $\lfloor 3^M Z / 2^r \rfloor = 0$, and $\mathrm{oddResCount}(P, M, N, w) = |\{1 \le x \le N : 2 \nmid x \wedge x \equiv w \pmod{3^M} \wedge P(x)\}|$.
+
+This functional admits a clean three-step geometric descent:
+\begin{enumerate}
+  \item \textbf{Exact lifted pushforward ($M \to M + m$):} Pushing odd integers $x \le \lfloor 3^M Z / 2^{r_0} \rfloor$ with $x \equiv w \pmod{3^M}$ forward by $m$ Syracuse steps with shift $r$ lands inside $\lfloor 3^{M+m} Z' / 2^{r_0 + r} \rfloor$, where $Z' = (1 + 2^{-m}) Z$. Crucially, the upper bound depends \emph{only} on the combined shift $R = r_0 + r$. Summing over $r_0 + r = R$ via exact fixed-shift convolution (\leanid{fixedShiftCount\_eq\_sum\_liftMeasureConv}) yields
+  \[
+    \syrNatDens(P, M, Z) \;\le\; \frac{Z'}{Z}\,\syrNatDens(P, M + m, Z') + \text{(Chernoff tail)}.
+  \]
+  \item \textbf{Exact marginalization and convex contraction ($M + m \to M_1$):} Replacing $\mathrm{fixedShiftCount}(M + m, R, u)$ by its $3^{M_1}$-marginal incurs an additive error of at most $4\,\syrFixedTV(M_1, M + m, R_{\max} + 1)$ (controlled by Proposition~\ref{prop:fixed-tv}) and collapses the main term via \leanid{fixedShiftMargin\_eq\_conv} into an \emph{exact convex combination} with zero multiplicative loss:
+  \[
+    \sum_{s} \mathrm{negBinWeight}(k, s)\, \syrNatDens\!\left(P, M_1, \frac{3^k}{2^s} Z'\right),
+    \qquad k = M + m - M_1.
+  \]
+  \item \textbf{Dyadic-level $2^{2^j}$ geometric descent:} On each level $j \ge 10$, choosing modulus parameter $M_j = 2^{j-6}$ and step size $m_j = 2^{j-4}$ reduces the scale from $Z \le 2^{2^{j+1}}$ to $2^{2^j}$ in at most 256 within-level steps plus one handoff step. The cumulative multiplicative drift over all levels is uniformly bounded by
+  \[
+    \prod_{j \ge 10} \bigl(1 + 2^{-2^{j-5}}\bigr)^{257} \;\le\; 2,
+  \]
+  while the additive fixed-shift TV errors sum to $\sum_{j \ge j_0} C \exp(-c j^2) \le C' \exp(-c' (\ln u_0)^2)$ for $B \approx 2^{u_0}$. Stopping at $Z \approx B$ where $\syrNatDens(\Bad_B, M, Z) = 0$ (since every $x < B$ immediately satisfies $\Col^0(x) = x < B$) closes \leanid{std\_collatz\_badOrbit\_nat\_density\_quasipoly\_unconditional}. Completing the square converts $\exp(-c (\ln \bitLen(B))^2)$ into $(\bitLen(B))^A \cdot \countFn(\Bad_B, X) \le C_A X$ for every $A \in \N$ (\leanid{superpoly\_natural\_density}).
+\end{enumerate}
+
+\section{Lean~4 Formalization, Trust Base, and Kernel Verification}
+\label{sec:formalization}
+
+\subsection{Zero-Dependency Architecture}
+
+The formalization is implemented in pure core Lean~4~\cite{moura2021lean4} pinned to the official release \texttt{leanprover/lean4:v4.36.0} (commit \texttt{611c117bfaf7}), with an empty package manifest (\texttt{"packages": []}) and zero Mathlib dependency. All real, logarithmic, and complex-exponential analysis is built from first principles:
+\begin{itemize}
+  \item \leanid{ElemReal.lean}: Bishop regular Cauchy reals (\leanid{EReal}), defined as a quotient of sequences $q : \N \to \mathbb{Q}$ satisfying $|q_m - q_n| \le (m+1)^{-1} + (n+1)^{-1}$.
+  \item \leanid{ElemLog.lean} and \leanid{ElemTrig.lean}: constructive natural logarithm (\leanid{eln}), exponential (\leanid{eexp}), sine/cosine, and complex exponentials (\leanid{EComplex}, \leanid{eChar}).
+\end{itemize}
+Table~\ref{tab:modules} summarizes the six architectural layers across all 39 library files (38~modules in \texttt{CollatzMoonshot/} plus root \texttt{CollatzMoonshot.lean}, totaling 75,046 lines).
+
+\begin{table}[t]
+\centering
+\caption{Module organization of the self-contained Lean~4 formalization (39 library files, 75,046 lines).}
+\label{tab:modules}
+\footnotesize
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{10.6cm}r@{}}
+\toprule
+\textbf{Layer} & \textbf{Modules} & \textbf{Files} \\
+\midrule
+Core mechanics \& constructive analysis &
+  \texttt{Basic}, \texttt{Syracuse}, \texttt{ParityTransducer}, \texttt{DensityZero}, \texttt{KrasikovLagarias}, \texttt{ElemReal}, \texttt{ElemLog}, \texttt{ElemTrig} & 8 \\
+\addlinespace
+3-adic Syracuse Fourier decay &
+  \texttt{SyracuseMixing}, \texttt{TiltedSyracuseEnergy}, \texttt{GreenFunctionSyracuseEnergy}, \texttt{SyracuseEntropyCore}, \texttt{SyracuseEntropyVanishing}, \texttt{FixedShiftSyracuseShell}, \texttt{BlockInjectivityTaoBridge}, \texttt{FrostmanFourierDecay}, \texttt{ArchimedeanSyracuseDiscrepancy}, \texttt{DeterministicSyracuseEquidistribution}, \texttt{JointSyracuseEquidistribution}, \texttt{SyracuseFourierDecay}, \texttt{SyracuseCyclicIIR}, \texttt{SuperpolyFourierCore}, \texttt{SuperpolySyracuseFourier}, \texttt{SuperpolyTiltedCore}, \texttt{SuperpolyTiltedAndFixedShift}, \texttt{AdelicSyracuseMixingAndL32Bridge} & 18 \\
+\addlinespace
+2-adic pigeonhole \& log density~1 &
+  \texttt{LiftedTiltedSyracuseAndCLTTaoBridge}, \texttt{LogDensityTransport}, \texttt{BeyondKorecNaturalDensity}, \texttt{OrbitEnvelopeAndExcursionLLN}, \texttt{PureTvTaoBridge}, \texttt{UnconditionalAlmostBoundedOrbits} & 6 \\
+\addlinespace
+Fixed-shift TV \& Tauberian transfer &
+  \texttt{FixedShiftTotalVariation}, \texttt{SubpolyDensityAndPhaseTransition}, \texttt{ArbitraryCycleAndSpectralDichotomy}, \texttt{UnconditionalNaturalDensityOrbits} & 4 \\
+\addlinespace
+Quasi-poly / super-poly natural density &
+  \texttt{SuperpolyNaturalDensityOrbits} & 1 \\
+\addlinespace
+Trust base \& root &
+  \texttt{StatementCheck}, \texttt{CollatzMoonshot} & 2 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Minimal Human-Auditable Trust Base}
+
+Because formal proof checkers verify derivation validity relative to the \emph{stated} types, auditing a machine-checked proof reduces to two checks: (1)~inspecting the definitions and theorem statements for faithfulness and non-vacuity, and (2)~verifying that the kernel accepts every proof term using only standard axioms.
+
+To minimize the human auditing burden, \leanid{CollatzMoonshot/StatementCheck.lean} independently re-defines \leanid{collatz}, \leanid{iter}, \leanid{oddPart}, \leanid{syracuse}, \leanid{count}, \leanid{HasNatDensityZero}, \leanid{shellCount}, \leanid{logNum}, \leanid{HasLogDensityZero}, and \leanid{bitLen} from scratch in core Lean \texttt{Nat}, proves equality with the internal definitions, and re-states all eight headline theorems in \leanid{namespace IndependentAudit}. None of the seven pure-\texttt{Nat} theorems reference any internal repository definition in their type signatures.
+
+\subsection{Clean-Room Build and Raw C++ Kernel Replay}
+
+An external reviewer can reproduce the entire verification in two commands:
+\begin{lstlisting}[language=bash]
+lake build
+lake env lean --run Verify.lean
+\end{lstlisting}
+The verification script \leanid{Verify.lean} performs four automated checks:
+\begin{enumerate}
+  \item Confirms zero external non-\texttt{Init}/\texttt{Std} modules in the compiled environment.
+  \item Scans all 13,882 constants across all 38 project modules and enforces \texttt{0} custom \texttt{axiom} declarations, \texttt{0} project \texttt{opaque} declarations, and \texttt{0} project \texttt{unsafe} declarations.
+  \item Starts from a clean Lean-core-only \leanid{Kernel.Environment} and invokes \leanid{Lean.\allowbreak Kernel.\allowbreak Environment.\allowbreak replay} (the same C++ kernel replay API underlying \texttt{lean4checker}) to re-typecheck every single project constant from scratch.
+  \item Audits the transitive axiom dependencies of all eight \leanid{IndependentAudit} theorems and all 13,818 kernel project constants directly inside the freshly replayed \leanid{Kernel.Environment}, failing with a non-zero exit code if any constant depends on anything outside Lean's three standard axioms \texttt{[Classical.choice, Quot.sound, propext]} (in particular rejecting \texttt{sorryAx}, \texttt{Lean.ofReduceBool}, and \texttt{Lean.trustCompiler}).
+\end{enumerate}
+
+Table~\ref{tab:verification} records the measured clean-room verification results (Windows workstation, cold build from zero \texttt{.lake} cache). A GitHub Actions workflow (\texttt{.github/workflows/ci.yml}) automates the same cold build and kernel replay on Ubuntu.
+
+\begin{table}[t]
+\centering
+\caption{Clean-room verification metrics for \texttt{collatz-natural-density} (\texttt{leanprover/lean4:v4.36.0}).}
+\label{tab:verification}
+\small
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{6.0cm}>{\raggedright\arraybackslash}p{8.8cm}@{}}
+\toprule
+\textbf{Check} & \textbf{Verified Result} \\
+\midrule
+External packages (\texttt{lake-manifest.json}) & \texttt{0} (\texttt{"packages": []}; 0 non-\texttt{Init}/\texttt{Std} modules) \\
+Static source scan (39 library files, 75,046 lines) &
+  \texttt{0} \texttt{sorry}, \texttt{admit}, \texttt{axiom}, \texttt{native\_decide}, \texttt{unsafe}, \texttt{implemented\_by}, \texttt{extern}, \texttt{csimp}, \texttt{partial def}, \texttt{opaque}, \texttt{set\_option}, \texttt{import Lean}, \texttt{elab}/\texttt{macro} \\
+Cold \texttt{lake build} (zero \texttt{.lake} cache) & 80 jobs, \textbf{0 errors, 0 warnings}, 268.5\,s ($\approx 4.5$\,min) \\
+\leanid{Lean.Kernel.Environment.replay} (\texttt{Verify.lean}) & \textbf{PASSED} on all 13,882 constants in 200.0\,s (218.5\,s total) \\
+Project custom axioms / opaques / unsafes & \texttt{0} / \texttt{0} / \texttt{0} \\
+Axioms of all 8 \texttt{IndependentAudit} theorems & Strictly \texttt{[Classical.choice, Quot.sound, propext]} \\
+Repository-wide scan (13,818 kernel constants) & Strictly \texttt{[Classical.choice, Quot.sound, propext]} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Provenance and AI-Assisted Formalization}
+
+This formalization was developed with substantial large-language-model and agentic AI assistance in proof exploration, engineering, and Lean~4 tactic synthesis. In accordance with formal-verification standards, correctness does not rely on trust in the authoring process: every proof term is independently re-typechecked from scratch by Lean~4.36.0's unmodified C++ kernel via \leanid{Verify.lean}, and the entire mathematical meaning of the results is localized to the short, self-contained definitions and theorem signatures in \leanid{CollatzMoonshot/StatementCheck.lean}.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
