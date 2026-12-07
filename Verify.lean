@@ -133,7 +133,13 @@ def main : IO UInt32 := do
     `IndependentAudit.tao_log_density,
     `IndependentAudit.log_density_zero_implies_nat_density_zero,
     `IndependentAudit.reachesOne_log_density_iff_nat_density,
-    `IndependentAudit.quasipoly_natural_density
+    `IndependentAudit.quasipoly_natural_density,
+    `IndependentAudit.short_interval_superpoly_contraction,
+    `IndependentAudit.power_short_interval_superpoly_contraction,
+    `IndependentAudit.short_interval_quasipoly_contraction,
+    `IndependentAudit.short_interval_future_minima_ballot_three_halves,
+    `IndependentAudit.short_interval_minimal_counterexample_ballot_three_halves,
+    `IndependentAudit.divergent_tower_local_gap_ballot
   ]
 
   log "[4/4] Auditing transitive axioms inside freshly replayed Kernel.Environment:"

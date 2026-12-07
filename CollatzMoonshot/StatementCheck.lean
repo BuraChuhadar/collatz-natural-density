@@ -1,18 +1,21 @@
 import CollatzMoonshot.UnconditionalAlmostBoundedOrbits
 import CollatzMoonshot.UnconditionalNaturalDensityOrbits
 import CollatzMoonshot.SuperpolyNaturalDensityOrbits
+import CollatzMoonshot.SuperpolyShortIntervalOrbits
+import CollatzMoonshot.BallotMartingaleFutureMinima
+import CollatzMoonshot.ShortIntervalBallotAndDivergentGaps
 
 /-!
 # Independent Clean-Room Statement Audit (`StatementCheck`)
 
 This file is the **minimal human-auditable trust base** for the entire repository.
-Every core mathematical notion below (`collatz`, `iter`, `syracuse`, `count`,
-`HasNatDensityZero`, `HasLogDensityZero`, `bitLen`) is defined from scratch using
-only Lean 4 core `Nat` — with zero external libraries, zero `sorry`, zero `native_decide`,
-and zero custom axioms.
+Every core mathematical notion below (`collatz`, `iter`, `oddPart`, `syracuse`, `count`,
+`countInt`, `HasNatDensityZero`, `HasLogDensityZero`, `bitLen`, `IsFutureMin`,
+`IsMinimalCounterexample`) is defined from scratch using only Lean 4 core `Nat` — with
+zero external libraries, zero `sorry`, zero `native_decide`, and zero custom axioms.
 
-To audit what this repository proves, a human referee only needs to read lines 20–160
-of this file and run `lake build && lake env lean --run Verify.lean`.
+To audit what this repository proves, a human referee only needs to read the definitions
+and theorem statements in this file and run `lake build && lake env lean --run Verify.lean`.
 -/
 
 namespace IndependentAudit
@@ -42,6 +45,10 @@ noncomputable def count (P : Nat → Prop) : Nat → Nat
   | 0 => 0
   | X + 1 => count P X + if P (X + 1) then 1 else 0
 
+/-- Exact short-interval counting function `|{m ∈ (L, U] : P m}|` (for `L ≤ U`). -/
+noncomputable def countInt (P : Nat → Prop) (L U : Nat) : Nat :=
+  count P U - count P L
+
 /-- Standard asymptotic natural density zero:
     `lim_{X → ∞} |{1 ≤ n ≤ X : P n}| / X = 0`. -/
 def HasNatDensityZero (P : Nat → Prop) : Prop :=
@@ -68,6 +75,19 @@ def HasLogDensityZero (P : Nat → Prop) : Prop :=
 /-- Binary bit-length `⌊log₂ n⌋ + 1` for `n ≥ 1` (`bitLen 0 = 0`). -/
 def bitLen (n : Nat) : Nat :=
   if n = 0 then 0 else bitLen (n / 2) + 1
+
+/-- Standard Collatz global future minimum: `x ≥ 2` whose orbit never drops strictly below `x`. -/
+def IsFutureMin (x : Nat) : Prop :=
+  2 ≤ x ∧ ∀ s : Nat, x ≤ iter collatz s x
+
+/-- Minimal counterexample to the Collatz Conjecture: smallest `n ≥ 2` never reaching `1`. -/
+def IsMinimalCounterexample (n : Nat) : Prop :=
+  2 ≤ n ∧ (¬ ∃ s : Nat, iter collatz s n = 1) ∧
+    ∀ m : Nat, 1 ≤ m → m < n → ∃ s : Nat, iter collatz s m = 1
+
+/-- Binary Shannon entropy `H₂(α) = -(α ln α + (1 - α) ln (1 - α)) / ln 2` over constructive `EReal`. -/
+noncomputable def binEntropy2 (α : CollatzMoonshot.EReal) : CollatzMoonshot.EReal :=
+  -(α * α.eln + (1 - α) * (1 - α).eln) / (CollatzMoonshot.EReal.ofNat 2).eln
 
 /-! ### 2. Definitional Equivalence to Internal Project Definitions -/
 
@@ -101,6 +121,11 @@ private theorem count_eq (P : Nat → Prop) (X : Nat) :
   | zero => rfl
   | succ X ih =>
     simp only [count, CollatzMoonshot.countPred, ih]
+
+private theorem countInt_eq (P : Nat → Prop) (L U : Nat) :
+    countInt P L U = CollatzMoonshot.SuperpolyShortIntervalOrbits.countPredInt P L U := by
+  unfold countInt CollatzMoonshot.SuperpolyShortIntervalOrbits.countPredInt
+  rw [count_eq, count_eq]
 
 private theorem sumRange_eq (J : Nat) (g : Nat → Nat) :
     sumRange J g = CollatzMoonshot.sumRange J g := by
@@ -143,12 +168,39 @@ private theorem bitLen_eq (n : Nat) :
     · simp only [h, ↓reduceIte]
       rw [ih (n / 2) (by omega)]
 
-/-! ### 3. Main Verified Theorems (Zero Project Definitions in Pure-`Nat` Statements) -/
+private theorem isFutureMin_eq :
+    IsFutureMin = CollatzMoonshot.DistinctnessCycleLawAndFutureMinimaDensity.IsStdGlobalFutureMin := by
+  funext x
+  unfold IsFutureMin CollatzMoonshot.DistinctnessCycleLawAndFutureMinimaDensity.IsStdGlobalFutureMin
+  simp only [collatz_eq, iter_eq]
 
-/-- **THEOREM 1 — Unconditional Natural-Density Almost-Bounded Collatz Orbits
-    (Upgrading Tao 2019 from Logarithmic Density to Asymptotic Natural Density, Remark 1.16):**
-    For EVERY function `f : Nat → Nat` tending to `∞`, almost all positive integers `n`
-    (in asymptotic natural density `1`) satisfy `inf_{s ≥ 0} collatz^[s](n) < f(n)`. -/
+private theorem isMinimalCounterexample_eq :
+    IsMinimalCounterexample = CollatzMoonshot.IsMinimalCounterexample := by
+  funext n
+  unfold IsMinimalCounterexample CollatzMoonshot.IsMinimalCounterexample
+  apply propext
+  constructor
+  · rintro ⟨h2, hnr, hmin⟩
+    refine ⟨h2, fun hr => hnr ?_, fun m hm1 hmn => ?_⟩
+    · obtain ⟨s, hs⟩ := (CollatzMoonshot.reachesOne_iff_stdReachesOne n).mp hr
+      exact ⟨s, by rwa [collatz_eq, iter_eq]⟩
+    · obtain ⟨s, hs⟩ := hmin m hm1 hmn
+      rw [collatz_eq, iter_eq] at hs
+      exact (CollatzMoonshot.reachesOne_iff_stdReachesOne m).mpr ⟨s, hs⟩
+  · rintro ⟨h2, hnr, hmin⟩
+    refine ⟨h2, fun hs => hnr ?_, fun m hm1 hmn => ?_⟩
+    · obtain ⟨s, hs⟩ := hs
+      rw [collatz_eq, iter_eq] at hs
+      exact (CollatzMoonshot.reachesOne_iff_stdReachesOne n).mpr ⟨s, hs⟩
+    · obtain ⟨s, hs⟩ := (CollatzMoonshot.reachesOne_iff_stdReachesOne m).mp (hmin m hm1 hmn)
+      exact ⟨s, by rwa [collatz_eq, iter_eq]⟩
+
+private theorem binEntropy2_eq :
+    binEntropy2 = CollatzMoonshot.DistinctnessCycleLawAndFutureMinimaDensity.binEntropy2 := rfl
+
+/-! ### 3. Global Natural-Density & Tauberian Transfer Theorems (`v1.0.0`) -/
+
+/-- **THEOREM 1 — Unconditional Natural-Density Almost-Bounded Collatz Orbits (Tao 2022, Remark 1.16):** -/
 theorem tao_natural_density :
     ∀ f : Nat → Nat, (∀ B : Nat, ∃ N0 : Nat, ∀ n : Nat, n ≥ N0 → B ≤ f n) →
       HasNatDensityZero (fun n => ∀ s : Nat, f n ≤ iter collatz s n) := by
@@ -161,10 +213,7 @@ theorem tao_natural_density :
   rw [hpred]
   exact CollatzMoonshot.UnconditionalNaturalDensityOrbits.std_collatz_almost_bounded_natural_density_unconditional f hf
 
-/-- **THEOREM 2 — Uniform Super-Polynomial `O_A((log B)^{-A})` Natural-Density Decay:**
-    For EVERY `A : Nat`, there exists `C ≥ 1` (depending only on `A`) such that for ALL
-    `B ≥ 2` and ALL `X : Nat`:
-      `(bitLen B)^A * |{1 ≤ n ≤ X : ∀ s, B ≤ collatz^[s](n)}| ≤ C * X`. -/
+/-- **THEOREM 2 — Uniform Super-Polynomial `O_A((log B)^{-A})` Natural-Density Decay:** -/
 theorem superpoly_natural_density :
     ∀ A : Nat, ∃ C : Nat, 1 ≤ C ∧ ∀ B X : Nat, 2 ≤ B →
       (bitLen B) ^ A * count (fun n => ∀ s : Nat, B ≤ iter collatz s n) X ≤ C * X := by
@@ -179,9 +228,7 @@ theorem superpoly_natural_density :
   rw [hpred, count_eq, bitLen_eq]
   exact hbd B X hB
 
-/-- **THEOREM 3 — Explicit Super-Polynomial Natural-Density Bound for `f(n) = bitLen n`:**
-    For EVERY `A : Nat`, there exists `C ≥ 1` such that for ALL `X ≥ 2`:
-      `(bitLen (bitLen X))^A * |{1 ≤ n ≤ X : ∀ s, bitLen n ≤ collatz^[s](n)}| ≤ C * X`. -/
+/-- **THEOREM 3 — Explicit Super-Polynomial Natural-Density Bound for `f(n) = bitLen n`:** -/
 theorem bitLen_natural_density_superpoly :
     ∀ A : Nat, ∃ C : Nat, 1 ≤ C ∧ ∀ X : Nat, 2 ≤ X →
       (bitLen (bitLen X)) ^ A * count (fun n => ∀ s : Nat, bitLen n ≤ iter collatz s n) X ≤ C * X := by
@@ -216,7 +263,7 @@ theorem iterated_bitLen_natural_density_superpoly :
   rw [hpred, count_eq, bitLen_eq, bitLen_eq, bitLen_eq]
   exact hbd X hX
 
-/-- **THEOREM 5 — Unconditional Logarithmic-Density Almost-Bounded Orbits (Tao 2019, Theorem 1.3):** -/
+/-- **THEOREM 5 — Unconditional Logarithmic-Density Almost-Bounded Orbits (Tao 2022, Theorem 1.3):** -/
 theorem tao_log_density :
     ∀ f : Nat → Nat, (∀ B : Nat, ∃ N0 : Nat, ∀ n : Nat, n ≥ N0 → B ≤ f n) →
       HasLogDensityZero (fun n => ∀ s : Nat, f n ≤ iter collatz s n) := by
@@ -229,10 +276,7 @@ theorem tao_log_density :
   rw [hpred]
   exact CollatzMoonshot.UnconditionalAlmostBoundedOrbits.std_collatz_almost_bounded_unconditional f hf
 
-/-- **THEOREM 6 — General Log-Density-Zero ⇒ Natural-Density-Zero Transfer Principle:**
-    For ANY predicate `P : Nat → Prop` that is invariant under doubling (`P (2*n) ↔ P n` for `n ≥ 1`)
-    and forward-invariant under the Syracuse map (`P n → P (syracuse n)` for odd `n ≥ 1`),
-    logarithmic density `0` implies asymptotic natural density `0`. -/
+/-- **THEOREM 6 — General Log-Density-Zero ⇒ Natural-Density-Zero Transfer Principle:** -/
 theorem log_density_zero_implies_nat_density_zero {P : Nat → Prop}
     (h2 : ∀ n : Nat, 1 ≤ n → (P (2 * n) ↔ P n))
     (hS : ∀ n : Nat, 1 ≤ n → n % 2 = 1 → P n → P (syracuse n))
@@ -245,9 +289,7 @@ theorem log_density_zero_implies_nat_density_zero {P : Nat → Prop}
     exact hS n hn hodd hP
   · exact (hasLogDensityZero_iff P).mp hlog
 
-/-- **THEOREM 7 — Exact Log-Density ↔ Natural-Density Equivalence for `ReachesOne`:**
-    The set of positive integers whose Collatz orbit never reaches `1` has logarithmic density `0`
-    if and only if it has asymptotic natural density `0`. -/
+/-- **THEOREM 7 — Exact Log-Density ↔ Natural-Density Equivalence for `ReachesOne`:** -/
 theorem reachesOne_log_density_iff_nat_density :
     HasLogDensityZero (fun n => 1 ≤ n ∧ ¬ ∃ s : Nat, iter collatz s n = 1) ↔
       HasNatDensityZero (fun n => 1 ≤ n ∧ ¬ ∃ s : Nat, iter collatz s n = 1) := by
@@ -268,8 +310,7 @@ theorem reachesOne_log_density_iff_nat_density :
   rw [hpred, hasLogDensityZero_iff, hasNatDensityZero_iff]
   exact CollatzMoonshot.UnconditionalNaturalDensityOrbits.reachesOne_logDensity_iff_natDensity
 
-/-- **THEOREM 8 — Uniform Quasi-Polynomial `C * exp(-c * (ln bitLen B)^2)` Natural-Density Decay**
-    (stated over the repository's constructive `EReal` real-number type `eln`/`eexp`). -/
+/-- **THEOREM 8 — Uniform Quasi-Polynomial `C * exp(-c * (ln bitLen B)^2)` Natural-Density Decay:** -/
 theorem quasipoly_natural_density :
     ∃ C c : CollatzMoonshot.EReal, 0 < C ∧ 0 < c ∧
       ∀ B X : Nat, 4 ≤ B → 1 ≤ X →
@@ -287,7 +328,128 @@ theorem quasipoly_natural_density :
   rw [hpred, count_eq, bitLen_eq]
   exact hbd B X hB hX
 
-/-! ### 4. Built-In Compiler Axiom Audit -/
+/-! ### 4. Uniform Short-Interval Contraction & Sharp Ballot Sparsity Theorems (`v2.0.0`) -/
+
+/-- **THEOREM 9 — Uniform Short-Interval Super-Polynomial Contraction on EVERY `(X, X + H]` (Pure `Nat`):**
+    For EVERY `A : Nat`, there exists `C ≥ 1` such that for ALL `X, H : Nat` and ALL `B ≥ 2`:
+      `(bitLen B)^A * |{n ∈ (X, X + H] : ∀ s, (2 * (X / H) + 4) * B ≤ collatz^[s](n)}| ≤ C * H`.
+    Holds completely uniformly as `X → ∞` (including fixed-width windows `H = 8 * K * B` at infinity). -/
+theorem short_interval_superpoly_contraction :
+    ∀ A : Nat, ∃ C : Nat, 1 ≤ C ∧ ∀ X H B : Nat, 2 ≤ B →
+      (bitLen B) ^ A *
+        countInt (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ iter collatz s n) X (X + H) ≤
+        C * H := by
+  intro A
+  obtain ⟨C, hC, hbd⟩ :=
+    CollatzMoonshot.SuperpolyShortIntervalOrbits.std_collatz_short_interval_superpoly_unconditional A
+  refine ⟨C, hC, fun X H B hB => ?_⟩
+  have hpred : (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ iter collatz s n) =
+      (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ CollatzMoonshot.iter CollatzMoonshot.collatz s n) := by
+    funext n
+    simp only [collatz_eq, iter_eq]
+  rw [hpred, countInt_eq, bitLen_eq]
+  exact hbd X H B hB
+
+/-- **THEOREM 10 — Power-Short Interval `(X, X + X^{p/q}]` Super-Polynomial Contraction (Pure `Nat`):**
+    For any rational exponent `0 < p/q ≤ 1` (e.g., `p = 1, q = 2`, `H = ⌈√X⌉`) and any `A : Nat`,
+    integers in `(X, X + H]` with `H ≥ X^{p/q}` drop below `(2 * (X / H) + 4) * B` (where
+    `X / H ≤ X^{1 - p/q}`) up to a super-polynomial exceptional fraction `≤ C_A / (bitLen B)^A`. -/
+theorem power_short_interval_superpoly_contraction {p q : Nat} (hp : 1 ≤ p) (hpq : p ≤ q) :
+    ∀ A : Nat, ∃ C : Nat, 1 ≤ C ∧ ∀ X H B : Nat, 1 ≤ H → 2 ≤ B → X ^ p ≤ H ^ q →
+      (X / H) ^ q ≤ X ^ (q - p) ∧
+        (bitLen B) ^ A *
+          countInt (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ iter collatz s n) X (X + H) ≤
+          C * H := by
+  intro A
+  obtain ⟨C, hC, hbd⟩ :=
+    CollatzMoonshot.SuperpolyShortIntervalOrbits.collatz_power_short_interval_superpoly hp hpq A
+  refine ⟨C, hC, fun X H B hH hB hXH => ?_⟩
+  have hpred : (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ iter collatz s n) =
+      (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ CollatzMoonshot.iter CollatzMoonshot.collatz s n) := by
+    funext n
+    simp only [collatz_eq, iter_eq]
+  rw [hpred, countInt_eq, bitLen_eq]
+  exact hbd X H B hH hB hXH
+
+/-- **THEOREM 11 — Uniform Short-Interval Quasi-Polynomial Contraction on EVERY `(X, X + H]`:**
+    There exist universal `C, c > 0` such that for ALL `X : Nat`, ALL `H ≥ 1`, and ALL `B ≥ 4`:
+      `|{n ∈ (X, X + H] : ∀ s, (2 * (X / H) + 4) * B ≤ collatz^[s](n)}| / H ≤ C * exp(-c * (ln bitLen B)^2)`. -/
+theorem short_interval_quasipoly_contraction :
+    ∃ C c : CollatzMoonshot.EReal, 0 < C ∧ 0 < c ∧
+      ∀ X H B : Nat, 1 ≤ H → 4 ≤ B →
+        CollatzMoonshot.EReal.ofNat
+          (countInt (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ iter collatz s n) X (X + H)) /
+          CollatzMoonshot.EReal.ofNat H ≤
+          C * (-(c * (CollatzMoonshot.EReal.ofNat (bitLen B)).eln *
+                     (CollatzMoonshot.EReal.ofNat (bitLen B)).eln)).eexp := by
+  obtain ⟨C, c, hC, hc, hbd⟩ :=
+    CollatzMoonshot.SuperpolyShortIntervalOrbits.std_collatz_short_interval_quasipoly_unconditional
+  refine ⟨C, c, hC, hc, fun X H B hH hB => ?_⟩
+  have hpred : (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ iter collatz s n) =
+      (fun n => ∀ s : Nat, (2 * (X / H) + 4) * B ≤ CollatzMoonshot.iter CollatzMoonshot.collatz s n) := by
+    funext n
+    simp only [collatz_eq, iter_eq]
+  rw [hpred, countInt_eq, bitLen_eq]
+  exact hbd X H B hH hB
+
+/-- **THEOREM 12 — Uniform Short-Interval Sharp `3/2` Ballot Sparsity for Standard Collatz Future Minima:**
+    Uniformly over EVERY `X : Nat` (`X → ∞`) and EVERY window width `H ≥ 4`:
+      `|{n ∈ (X, X + H] : IsFutureMin n}|^2 * (ln H)^3 ≤ C * (H^{H₂(1 / log₂ 3)})^2`
+    (i.e. `O(H^{0.94996} / (ln H)^{3/2})`, power-saving uniformly at infinity!). -/
+theorem short_interval_future_minima_ballot_three_halves :
+    ∃ C : CollatzMoonshot.EReal, 0 < C ∧
+      ∀ X H : Nat, 4 ≤ H →
+        CollatzMoonshot.EReal.ofNat (countInt IsFutureMin X (X + H)) ^ 2 *
+          (CollatzMoonshot.EReal.ofNat H).eln ^ 3 ≤
+          C * (CollatzMoonshot.EReal.ofNat H).rpow
+                (binEntropy2 ((CollatzMoonshot.EReal.ofNat 2).eln /
+                              (CollatzMoonshot.EReal.ofNat 3).eln)) ^ 2 := by
+  obtain ⟨C, hC, hbd⟩ :=
+    CollatzMoonshot.ShortIntervalBallotAndDivergentGaps.countPredInt_stdGlobalFutureMin_ballot_three_halves
+  refine ⟨C, hC, fun X H hH => ?_⟩
+  rw [isFutureMin_eq, countInt_eq, binEntropy2_eq]
+  exact hbd X H hH
+
+/-- **THEOREM 13 — Uniform Short-Interval Sharp `3/2` Ballot Sparsity for Minimal Counterexamples:**
+    Uniformly over EVERY `X : Nat` and EVERY `H ≥ 4`:
+      `|{n ∈ (X, X + H] : IsMinimalCounterexample n}|^2 * (ln H)^3 ≤ C * (H^{H₂(1 / log₂ 3)})^2`. -/
+theorem short_interval_minimal_counterexample_ballot_three_halves :
+    ∃ C : CollatzMoonshot.EReal, 0 < C ∧
+      ∀ X H : Nat, 4 ≤ H →
+        CollatzMoonshot.EReal.ofNat (countInt IsMinimalCounterexample X (X + H)) ^ 2 *
+          (CollatzMoonshot.EReal.ofNat H).eln ^ 3 ≤
+          C * (CollatzMoonshot.EReal.ofNat H).rpow
+                (binEntropy2 ((CollatzMoonshot.EReal.ofNat 2).eln /
+                              (CollatzMoonshot.EReal.ofNat 3).eln)) ^ 2 := by
+  obtain ⟨C, hC, hbd⟩ :=
+    CollatzMoonshot.ShortIntervalBallotAndDivergentGaps.countPredInt_minimalCounterexample_ballot_three_halves
+  refine ⟨C, hC, fun X H hH => ?_⟩
+  rw [isMinimalCounterexample_eq, countInt_eq, binEntropy2_eq]
+  exact hbd X H hH
+
+/-- **THEOREM 14 — Translation-Invariant Divergent-Orbit Future-Minima Tower Local Gap Law:**
+    For every divergent Collatz orbit, its strictly increasing future-minima tower `y_0 < y_1 < ...`
+    cannot cluster anywhere: uniformly for all `m : Nat` and all `k ≥ 2`,
+      `k^2 * (ln (k + 1))^3 ≤ C * ((y_{m + k} - y_m)^{H₂(1 / log₂ 3)})^2`. -/
+theorem divergent_tower_local_gap_ballot {n : Nat} (hdiv : CollatzMoonshot.Diverges n) :
+    ∃ t : Nat → Nat,
+      (∀ r : Nat, t r < t (r + 1)) ∧
+      (∀ r : Nat, CollatzMoonshot.iter CollatzMoonshot.T (t r) n <
+                  CollatzMoonshot.iter CollatzMoonshot.T (t (r + 1)) n) ∧
+      (∀ r : Nat, CollatzMoonshot.DistinctnessCycleLawAndFutureMinimaDensity.IsGlobalFutureMin
+                    (CollatzMoonshot.iter CollatzMoonshot.T (t r) n)) ∧
+      ∃ C : CollatzMoonshot.EReal, 0 < C ∧
+        ∀ m k : Nat, 2 ≤ k →
+          CollatzMoonshot.EReal.ofNat k ^ 2 * (CollatzMoonshot.EReal.ofNat (k + 1)).eln ^ 3 ≤
+            C * (CollatzMoonshot.EReal.ofNat
+                  (CollatzMoonshot.iter CollatzMoonshot.T (t (m + k)) n -
+                   CollatzMoonshot.iter CollatzMoonshot.T (t m) n)).rpow
+                  (binEntropy2 ((CollatzMoonshot.EReal.ofNat 2).eln /
+                                (CollatzMoonshot.EReal.ofNat 3).eln)) ^ 2 := by
+  rw [binEntropy2_eq]
+  exact CollatzMoonshot.ShortIntervalBallotAndDivergentGaps.divergent_tower_local_gap_exact_ballot hdiv
+
+/-! ### 5. Built-In Compiler Axiom Audit (All 14 Headline Theorems) -/
 
 #print axioms tao_natural_density
 #print axioms superpoly_natural_density
@@ -297,5 +459,11 @@ theorem quasipoly_natural_density :
 #print axioms log_density_zero_implies_nat_density_zero
 #print axioms reachesOne_log_density_iff_nat_density
 #print axioms quasipoly_natural_density
+#print axioms short_interval_superpoly_contraction
+#print axioms power_short_interval_superpoly_contraction
+#print axioms short_interval_quasipoly_contraction
+#print axioms short_interval_future_minima_ballot_three_halves
+#print axioms short_interval_minimal_counterexample_ballot_three_halves
+#print axioms divergent_tower_local_gap_ballot
 
 end IndependentAudit

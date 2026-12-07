@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-title: "An Elementary, Machine-Verified Proof of Quasi-Polynomial Natural-Density Decay for Almost-Bounded Collatz Orbits"
+title: "Uniform Short-Interval Contraction, Sharp Ballot Sparsity, and Quasi-Polynomial Natural-Density Decay for Collatz Orbits in Lean 4"
 message: "If you reference this Lean 4 formalization or companion paper, please cite it using the metadata below."
 type: software
 authors:
@@ -9,21 +9,26 @@ authors:
 repository-code: "https://github.com/BuraChuhadar/collatz-natural-density"
 url: "https://github.com/BuraChuhadar/collatz-natural-density"
 license: Apache-2.0
-doi: "10.5281/zenodo.24836748"
-version: "1.0.0"
-date-released: "2026-12-04"
+doi: "10.5281/zenodo.24836747"
+version: "2.0.0"
+date-released: "2026-12-07"
 keywords:
   - Collatz conjecture
+  - short intervals
   - natural density
+  - ballot theorem
   - Lean 4
   - formal verification
   - theorem proving
   - number theory
 abstract: >-
-  Self-contained, zero-Mathlib Lean 4.36.0 formalization proving unconditional
-  asymptotic natural density 1 for almost-bounded Collatz orbits (Tao 2022,
-  Remark 1.16), uniform quasi-polynomial exp(-c (ln bitLen B)^2) and all-A
-  super-polynomial natural-density decay, and a universal logarithmic-to-natural
-  density Tauberian transfer theorem for Collatz-invariant predicates. Verified
-  end-to-end with zero sorry, zero custom axioms, zero native_decide, and full
-  C++ kernel replay via Lean.Kernel.Environment.replay.
+  Self-contained, zero-Mathlib Lean 4.36.0 formalization proving 14 headline
+  theorems: uniform short-interval quasi-polynomial and super-polynomial
+  Collatz contraction on every (X, X + H], uniform short-interval sharp 3/2
+  power-saving ballot sparsity O(H^{H_2(1/log_2 3)} / (ln H)^{3/2}) for global
+  future minima and minimal counterexamples, a translation-invariant divergent
+  future-minima tower local gap law, unconditional asymptotic natural density 1
+  for almost-bounded Collatz orbits (Tao 2022, Remark 1.16), and a universal
+  logarithmic-to-natural density Tauberian transfer theorem. Verified end-to-end
+  with zero sorry, zero custom axioms, zero native_decide, and full C++ kernel
+  replay of all 16,369 constants via Lean.Kernel.Environment.replay.

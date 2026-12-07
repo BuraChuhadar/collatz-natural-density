@@ -1,4 +1,7 @@
 import CollatzMoonshot.UnconditionalAlmostBoundedOrbits
 import CollatzMoonshot.UnconditionalNaturalDensityOrbits
 import CollatzMoonshot.SuperpolyNaturalDensityOrbits
+import CollatzMoonshot.SuperpolyShortIntervalOrbits
+import CollatzMoonshot.BallotMartingaleFutureMinima
+import CollatzMoonshot.ShortIntervalBallotAndDivergentGaps
 import CollatzMoonshot.StatementCheck

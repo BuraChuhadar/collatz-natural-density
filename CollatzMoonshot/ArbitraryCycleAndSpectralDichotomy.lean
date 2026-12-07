@@ -2,7 +2,6 @@ import CollatzMoonshot.Basic
 import CollatzMoonshot.BeyondKorecNaturalDensity
 import CollatzMoonshot.DensityZero
 import CollatzMoonshot.ParityTransducer
-import CollatzMoonshot.OrbitEnvelopeAndExcursionLLN
 
 /-
 Copyright (c) 2026. All rights reserved.
